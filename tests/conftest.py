@@ -7,6 +7,9 @@ os.environ.setdefault(
 )
 os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
 os.environ["ENQUEUE_JOBS"] = "false"
+os.environ["EMBEDDING_BACKEND"] = "hashing"
+os.environ.setdefault("REDIS_URL", "redis://localhost:6379/15")
+os.environ["MODEL_DIR"] = "/tmp/campuspulse-test-models"
 os.environ["JWT_SECRET"] = "test-secret-that-is-long-enough-for-hs256"
 
 import pytest  # noqa: E402

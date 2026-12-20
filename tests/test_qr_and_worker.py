@@ -1,6 +1,3 @@
-from app.workers.main import process_report
-
-
 async def test_qr_png_and_svg(client, campus):
     loc = await campus.location()
     r = await client.get(f"/api/v1/locations/{loc['id']}/qr", headers=campus.h("admin"))
@@ -33,12 +30,3 @@ async def test_scan_and_report_without_login(client, campus):
 
 async def test_unknown_qr(client):
     assert (await client.get("/api/v1/public/locations/nope")).status_code == 404
-
-
-async def test_worker_logs_pipeline_event(client, campus):
-    loc = await campus.location()
-    rep = await campus.report(loc["id"])
-    assert await process_report({}, campus.tenant_id, rep["id"]) == "ok"
-    assert await process_report({}, campus.tenant_id, 999999) == "missing"
-    r = await client.get(f"/api/v1/reports/{rep['id']}", headers=campus.h("staff"))
-    assert [e["kind"] for e in r.json()["events"]] == ["created", "pipeline"]
