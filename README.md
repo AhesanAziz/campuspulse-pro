@@ -48,6 +48,7 @@ pip install -e ".[dev]"
 alembic upgrade head
 uvicorn app.main:app --reload
 pytest
+python -m scripts.seed_demo   # demo campus: <role>@demo-uni.edu / demo-pass-123
 ```
 
 ## API overview (`/api/v1`)
