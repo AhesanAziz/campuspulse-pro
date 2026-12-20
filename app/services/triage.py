@@ -14,7 +14,7 @@ import asyncio
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core.config import get_settings
 from app.core.db import tenant_session
@@ -27,6 +27,7 @@ from app.services.reports import URGENCY_RANK, log_event, mark_duplicate
 from app.services.sla import assign_deadline
 
 MIN_URGENCY_CONFIDENCE = 0.5
+LOCK_NAMESPACE = 7001  # pg advisory lock key space for triage
 
 
 @dataclass
@@ -62,6 +63,9 @@ async def triage_report(tenant_id: int, report_id: int) -> TriageResult:
     embedder = get_embedder()
     classifier = get_classifier()
     async with tenant_session(tenant_id) as db:
+        # One triage at a time per tenant, so two near-simultaneous reports of
+        # the same leak always see each other instead of racing past.
+        await db.execute(select(func.pg_advisory_xact_lock(LOCK_NAMESPACE, tenant_id)))
         report = await db.get(Report, report_id)
         if report is None:
             return TriageResult("missing")
@@ -97,7 +101,12 @@ async def triage_report(tenant_id: int, report_id: int) -> TriageResult:
         result = TriageResult("triaged")
         rows = await similar_reports(db, report, location.building_id)
         candidates = [
-            Candidate(other.id, 1.0 - float(dist), loc_id == report.location_id)
+            Candidate(
+                other.id,
+                1.0 - float(dist),
+                loc_id == report.location_id,
+                other.category == report.category,
+            )
             for other, loc_id, dist in rows
         ]
         if candidates:

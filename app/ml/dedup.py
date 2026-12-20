@@ -23,12 +23,18 @@ class Candidate:
     report_id: int
     similarity: float
     same_location: bool
+    same_category: bool = True
 
 
 def pick_duplicate(candidates: list[Candidate], t: DupThresholds) -> Candidate | None:
-    """Best qualifying earlier report: prefer the same room, then the building."""
+    """Best qualifying earlier report: prefer the same room, then the building.
+
+    Only reports of the same (predicted) category can merge: "exposed wire by
+    the sink" can read a lot like "tap leaking" to an embedding model, and a
+    wrong auto-merge hides a safety issue, which is worse than a missed one.
+    """
     for same_location in (True, False):
-        pool = [c for c in candidates if c.same_location == same_location]
+        pool = [c for c in candidates if c.same_location == same_location and c.same_category]
         if pool:
             best = max(pool, key=lambda c: c.similarity)
             if is_duplicate(best.similarity, same_location, t):
