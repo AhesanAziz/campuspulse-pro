@@ -5,3 +5,9 @@ CREATE ROLE campuspulse LOGIN PASSWORD 'campuspulse';
 CREATE DATABASE campuspulse OWNER campuspulse;
 \connect campuspulse
 CREATE EXTENSION IF NOT EXISTS vector;
+
+-- Separate database for the automated test suite.
+\connect postgres
+CREATE DATABASE campuspulse_test OWNER campuspulse;
+\connect campuspulse_test
+CREATE EXTENSION IF NOT EXISTS vector;

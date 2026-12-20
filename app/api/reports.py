@@ -82,7 +82,7 @@ async def update_status(
     if body.status == ReportStatus.duplicate:
         if body.duplicate_of_id is None or body.duplicate_of_id == report.id:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY, "duplicate_of_id must name another report"
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "duplicate_of_id must name another report"
             )
         if await db.get(Report, body.duplicate_of_id) is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Original report not found")
@@ -103,7 +103,7 @@ async def assign(report_id: int, body: AssignRequest, principal: SupervisorPrinc
     if body.assignee_id is not None:
         assignee = await db.get(User, body.assignee_id)
         if assignee is None or ROLE_RANK[assignee.role] < ROLE_RANK[Role.staff]:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Assignee must be staff")
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Assignee must be staff")
     report.assignee_id = body.assignee_id
     log_event(db, report, "assigned", principal.user_id, note=f"assignee={body.assignee_id}")
     await db.flush()
