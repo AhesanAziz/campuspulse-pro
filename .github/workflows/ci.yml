@@ -26,6 +26,12 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U postgres"
           --health-interval 3s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 3s --health-retries 20
     env:
       TEST_DATABASE_URL: postgresql+asyncpg://campuspulse:campuspulse@localhost:5432/campuspulse_test
     steps:
