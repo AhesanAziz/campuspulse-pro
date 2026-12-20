@@ -29,3 +29,4 @@ with building it.
 | Dec 20 | Planning | Brainstormed ideas, proposed CampusPulse Pro architecture and the 4-week roadmap | Picked the idea and scope myself |
 | Dec 20 | Backend core | Wrote the data model, Alembic migration with Postgres row-level security, JWT auth and roles, report API, QR codes, Arq worker | 25 automated tests, end-to-end run in Docker Compose |
 | Dec 20 | DevOps | Wrote Dockerfile, docker-compose.yml and GitHub Actions CI | Stack started locally; CI database bootstrap tested on a fresh Postgres |
+| Dec 20 | Demo data | Wrote the demo seed script and its sample reports | Ran it twice against the local stack; test checks it is idempotent |
