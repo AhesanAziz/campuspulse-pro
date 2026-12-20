@@ -6,7 +6,9 @@ from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     DateTime,
     Enum,
+    Float,
     ForeignKey,
+    Integer,
     String,
     Text,
     UniqueConstraint,
@@ -126,9 +128,25 @@ class Report(Base, TenantMixin, TimestampMixin):
     duplicate_of_id: Mapped[int | None] = mapped_column(
         ForeignKey("reports.id", ondelete="SET NULL")
     )
-    # Filled in by the ML worker (Week 2).
+    duplicate_count: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+
+    # Filled in by the ML worker.
     embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIM))
-    sla_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    embedding_model: Mapped[str | None] = mapped_column(String(100))
+    predicted_category: Mapped[str | None] = mapped_column(String(64))
+    predicted_urgency: Mapped[str | None] = mapped_column(String(16))
+    ml_confidence: Mapped[float | None] = mapped_column(Float)
+    duplicate_score: Mapped[float | None] = mapped_column(Float)
+    triaged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    # SLA
+    sla_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    escalation_level: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    escalated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     location: Mapped[Location] = relationship()
@@ -153,3 +171,16 @@ class ReportEvent(Base, TenantMixin, TimestampMixin):
     note: Mapped[str | None] = mapped_column(Text)
 
     report: Mapped[Report] = relationship(back_populates="events")
+
+
+class SlaPolicy(Base, TenantMixin, TimestampMixin):
+    """How long a report may stay unresolved. A row with category NULL is the
+    default for that urgency; a row with a category overrides it."""
+
+    __tablename__ = "sla_policies"
+    __table_args__ = (UniqueConstraint("tenant_id", "urgency", "category"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    urgency: Mapped[Urgency] = mapped_column(_enum(Urgency, "report_urgency"), nullable=False)
+    category: Mapped[str | None] = mapped_column(String(64))
+    resolve_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
