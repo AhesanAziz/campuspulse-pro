@@ -8,14 +8,18 @@ CampusPulse Pro lets anyone report a problem by scanning a QR code on the spot,
 groups duplicate reports automatically, and holds maintenance teams to
 service-level deadlines, across many campuses or hostels at once.
 
-> Status: Week 1 of 4 (backend core). See the roadmap below.
+> Status: Week 2 of 4 (ML triage, SLAs, live updates). See the roadmap below.
 
 ## Architecture
 
 ```
- phone ──scan QR──▶ FastAPI (REST, JWT, RBAC) ──▶ PostgreSQL 16 + pgvector
-                         │                          (row-level security per tenant)
-                         └─ enqueue ─▶ Redis ─▶ Arq worker (ML triage, SLA timers)
+ phone ──scan QR──▶ FastAPI (REST, JWT, RBAC) ─────────▶ PostgreSQL 16 + pgvector
+   ▲                    │        ▲                        (row-level security per tenant,
+   │ WebSocket          │enqueue │ pub/sub                 HNSW index on embeddings)
+   └────────────────────┼────────┴── Redis ◀── publish ──┐
+                        ▼                                 │
+              Arq worker: embed → classify → SLA deadline → dedup (vector search)
+              cron every minute: SLA breach → escalate to supervisor, then admin
 ```
 
 - **Multi-tenant:** every campus is a tenant. Each tenant-owned table has a
@@ -32,6 +36,51 @@ service-level deadlines, across many campuses or hostels at once.
 - **Background jobs:** report creation enqueues an Arq job, so ML work never
   slows down the request.
 
+### ML triage (runs in the worker for every report)
+
+1. **Embedding:** `paraphrase-multilingual-MiniLM-L12-v2` (384-d, 50+ languages
+   including Bangla), stored in pgvector with an HNSW cosine index.
+2. **Classification:** logistic regression on the embeddings predicts category
+   and urgency. It fills a blank category and *raises* urgency when confident
+   (a "low" report about exposed live wires becomes "critical").
+3. **SLA deadline:** from the tenant's policy for that urgency/category.
+4. **Duplicate detection:** nearest earlier reports in the same building within
+   72 h. A match in the same room needs less similarity than one elsewhere in the
+   building. Duplicates fold into the original issue, which keeps a report count
+   and takes the highest urgency. Staff can undo a merge.
+5. **Live update:** the result is broadcast over WebSockets.
+
+`GET /analytics/clusters` groups recent reports into recurring themes with
+HDBSCAN, and `GET /reports/{id}/similar` shows nearest neighbours for manual
+merging.
+
+### SLA engine
+
+Admins set deadlines per urgency (optionally per category) at
+`PUT /sla-policies`. A cron job checks every minute: past the deadline a report
+escalates to level 1 (supervisors alerted), past 150% of its window to level 2
+(admins alerted). Each step is in the audit log and pushed live.
+
+### Evaluation (`/eval`)
+
+`python -m ml.evaluate` measures the pipeline and writes
+`data/eval/results.json`, shown at **`/eval`**:
+
+- duplicate detection precision / recall / F1, with thresholds tuned on a dev
+  half of incidents and scored on a held-out test half, plus cross-lingual
+  (English ↔ Bangla) recall;
+- classification accuracy and macro-F1 with grouped cross-validation, both on
+  seen problem types and on entirely unseen ones;
+- clustering agreement with the gold problem types (ARI, NMI).
+
+It compares the multilingual model against a character n-gram hashing
+baseline, which needs no download and is what tests and CI use.
+
+> **The evaluation data is synthetic.** There was no real complaint data at
+> build time, so `data/eval/synthetic_reports.jsonl` (235 reports, 133 English /
+> 102 Bangla, 90 incidents) is generated from a hand-written phrase bank. Scores
+> on it are an optimistic upper bound. See [data/eval/README.md](data/eval/README.md).
+
 ## Run it
 
 ```bash
@@ -44,11 +93,12 @@ open http://localhost:8000/docs
 ```bash
 docker compose up -d db redis
 python -m venv .venv && . .venv/bin/activate
-pip install -e ".[dev]"
+pip install -e ".[dev,ml]"      # drop ",ml" and set EMBEDDING_BACKEND=hashing to skip PyTorch
 alembic upgrade head
 uvicorn app.main:app --reload
 pytest
 python -m scripts.seed_demo   # demo campus: <role>@demo-uni.edu / demo-pass-123
+python -m ml.evaluate         # writes data/eval/results.json for /eval
 ```
 
 ## API overview (`/api/v1`)
@@ -65,11 +115,16 @@ python -m scripts.seed_demo   # demo campus: <role>@demo-uni.edu / demo-pass-123
 | POST/GET | `/reports`, `/reports/{id}` | students (own) / staff (all) |
 | PATCH | `/reports/{id}/status` | staff |
 | PATCH | `/reports/{id}/assignee` | supervisor |
+| GET | `/reports/{id}/similar` | staff |
+| GET | `/analytics/clusters?days=30` | staff |
+| GET/PUT | `/sla-policies` | staff / admin |
+| WS | `/ws?token=<JWT>` | everyone (students get only their own reports) |
+| GET | `/eval`, `/api/v1/eval/results` | anyone |
 
 ## Roadmap
 
 - [x] **Week 1:** multi-tenant data model, RLS, JWT + roles, report API, QR codes, worker, Docker, CI
-- [ ] **Week 2:** multilingual embeddings in pgvector, duplicate detection, HDBSCAN clusters,
+- [x] **Week 2:** multilingual embeddings in pgvector, duplicate detection, HDBSCAN clusters,
       classifier, evaluation page (precision/recall/F1), SLA engine with escalations, WebSockets
 - [ ] **Week 3:** live board, admin dashboard, offline-first PWA, forecasting, staging deploy
 - [ ] **Week 4:** load and integration tests, docs, demo video, submission

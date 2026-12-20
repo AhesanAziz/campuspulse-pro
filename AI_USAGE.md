@@ -30,3 +30,6 @@ with building it.
 | Dec 20 | Backend core | Wrote the data model, Alembic migration with Postgres row-level security, JWT auth and roles, report API, QR codes, Arq worker | 25 automated tests, end-to-end run in Docker Compose |
 | Dec 20 | DevOps | Wrote Dockerfile, docker-compose.yml and GitHub Actions CI | Stack started locally; CI database bootstrap tested on a fresh Postgres |
 | Dec 20 | Demo data | Wrote the demo seed script and its sample reports | Ran it twice against the local stack; test checks it is idempotent |
+| Dec 20 | Evaluation data | Wrote the English/Bangla phrase bank and the generator for the **synthetic** labelled dataset (no real reports were available) | Read through the phrases; dataset is labelled synthetic in the README, `data/eval/README.md` and on `/eval` |
+| Dec 20 | ML pipeline | Wrote embedding backends, duplicate rule, classifier, HDBSCAN clustering, the evaluation script and `/eval` page | Evaluation run on held-out data; tests for merging, urgency raising and clusters |
+| Dec 20 | Backend depth | Wrote the SLA engine with escalation cron, Redis pub/sub events and WebSocket endpoint, migration 0002 | 35 automated tests, including SLA escalation and WebSocket role filtering |
