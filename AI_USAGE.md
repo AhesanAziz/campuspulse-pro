@@ -33,3 +33,4 @@ with building it.
 | Dec 20 | Evaluation data | Wrote the English/Bangla phrase bank and the generator for the **synthetic** labelled dataset (no real reports were available) | Read through the phrases; dataset is labelled synthetic in the README, `data/eval/README.md` and on `/eval` |
 | Dec 20 | ML pipeline | Wrote embedding backends, duplicate rule, classifier, HDBSCAN clustering, the evaluation script and `/eval` page | Evaluation run on held-out data; tests for merging, urgency raising and clusters |
 | Dec 20 | Backend depth | Wrote the SLA engine with escalation cron, Redis pub/sub events and WebSocket endpoint, migration 0002 | 35 automated tests, including SLA escalation and WebSocket role filtering |
+| Dec 20 | Model selection | Compared hashing, MiniLM and e5-small embeddings; found and fixed a triage race and a wrong cross-category merge during a live run | Numbers in `data/eval/results.json` and on `/eval`; live run with 4 near-simultaneous QR reports |

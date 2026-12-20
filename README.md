@@ -38,16 +38,20 @@ service-level deadlines, across many campuses or hostels at once.
 
 ### ML triage (runs in the worker for every report)
 
-1. **Embedding:** `paraphrase-multilingual-MiniLM-L12-v2` (384-d, 50+ languages
-   including Bangla), stored in pgvector with an HNSW cosine index.
+1. **Embedding:** `intfloat/multilingual-e5-small` (384-d, 100 languages
+   including Bangla), stored in pgvector with an HNSW cosine index. It beat
+   `paraphrase-multilingual-MiniLM-L12-v2` on every metric below.
 2. **Classification:** logistic regression on the embeddings predicts category
    and urgency. It fills a blank category and *raises* urgency when confident
    (a "low" report about exposed live wires becomes "critical").
 3. **SLA deadline:** from the tenant's policy for that urgency/category.
 4. **Duplicate detection:** nearest earlier reports in the same building within
    72 h. A match in the same room needs less similarity than one elsewhere in the
-   building. Duplicates fold into the original issue, which keeps a report count
-   and takes the highest urgency. Staff can undo a merge.
+   building, and only reports of the same predicted category can merge (so
+   "exposed wire by the sink" never disappears into "tap leaking"). Duplicates
+   fold into the original issue, which keeps a report count and takes the
+   highest urgency. Staff can undo a merge. A per-tenant Postgres advisory lock
+   serialises triage so two near-simultaneous reports always see each other.
 5. **Live update:** the result is broadcast over WebSockets.
 
 `GET /analytics/clusters` groups recent reports into recurring themes with
@@ -73,8 +77,23 @@ escalates to level 1 (supervisors alerted), past 150% of its window to level 2
   seen problem types and on entirely unseen ones;
 - clustering agreement with the gold problem types (ARI, NMI).
 
-It compares the multilingual model against a character n-gram hashing
+It compares two multilingual models with a character n-gram hashing
 baseline, which needs no download and is what tests and CI use.
+
+| Held-out test set (synthetic) | hashing baseline | MiniLM-L12 | **e5-small** |
+| --- | --- | --- | --- |
+| Duplicate F1 | 0.603 | 0.695 | **0.780** |
+| Duplicate precision / recall | 0.70 / 0.53 | 0.71 / 0.68 | **0.80 / 0.76** |
+| English ↔ Bangla duplicate recall | 0.04 | 0.40 | **0.44** |
+| Category accuracy, seen problem types | 0.87 | 0.85 | **0.91** |
+| Category accuracy, Bangla only | 0.90 | 0.73 | **0.91** |
+| Category accuracy, unseen problem types | 0.14 | 0.38 | **0.48** |
+| Clustering NMI vs. gold problem types | 0.73 | 0.66 | **0.77** |
+
+Honest caveats: cross-lingual duplicates are still missed more than half the
+time, and categories for problem types never seen in training are right less
+than half the time. The category guard lifted e5-small's duplicate F1 from
+0.69 to 0.78.
 
 > **The evaluation data is synthetic.** There was no real complaint data at
 > build time, so `data/eval/synthetic_reports.jsonl` (235 reports, 133 English /
