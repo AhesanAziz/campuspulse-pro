@@ -66,3 +66,36 @@ def apply_status(
     elif target in (S.in_progress, S.open):
         report.resolved_at = None
     log_event(db, report, "status", actor_id, from_status=previous, to_status=target, note=note)
+
+
+URGENCY_RANK = {"low": 0, "medium": 1, "high": 2, "critical": 3}
+
+
+async def mark_duplicate(
+    db: AsyncSession,
+    report: Report,
+    original: Report,
+    actor_id: int | None,
+    note: str | None = None,
+) -> Report:
+    """Fold ``report`` into ``original`` (or into the report it already points to)."""
+    root = original
+    if root.duplicate_of_id is not None:
+        root = await db.get(Report, root.duplicate_of_id) or root
+    apply_status(db, report, S.duplicate, actor_id, note)
+    report.duplicate_of_id = root.id
+    root.duplicate_count += 1
+    # The merged issue is as urgent as its most urgent report.
+    if URGENCY_RANK[report.urgency.value] > URGENCY_RANK[root.urgency.value]:
+        root.urgency = report.urgency
+        log_event(db, root, "urgency_raised", actor_id, note=f"from duplicate #{report.id}")
+    log_event(db, root, "merged", actor_id, note=f"#{report.id} merged in")
+    return root
+
+
+async def unmark_duplicate(db: AsyncSession, report: Report, actor_id: int | None) -> None:
+    if report.duplicate_of_id is not None:
+        root = await db.get(Report, report.duplicate_of_id)
+        if root is not None and root.duplicate_count > 0:
+            root.duplicate_count -= 1
+    report.duplicate_of_id = None

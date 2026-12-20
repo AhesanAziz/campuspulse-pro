@@ -27,8 +27,8 @@ class Prediction:
 class TriageClassifier:
     def __init__(self, embedder_name: str):
         self.embedder_name = embedder_name
-        self.category = LogisticRegression(max_iter=2000, C=4.0, class_weight="balanced")
-        self.urgency = LogisticRegression(max_iter=2000, C=4.0, class_weight="balanced")
+        self.category = LogisticRegression(max_iter=2000, alpha=0.25, class_weight="balanced")
+        self.urgency = LogisticRegression(max_iter=2000, alpha=0.25, class_weight="balanced")
 
     def fit(self, x: np.ndarray, categories: list[str], urgencies: list[str]) -> "TriageClassifier":
         self.category.fit(x, categories)
