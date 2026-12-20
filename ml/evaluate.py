@@ -1,6 +1,6 @@
 """Offline evaluation of the ML triage pipeline on the SYNTHETIC dataset.
 
-    python -m ml.evaluate --backend hashing sentence-transformers
+    python -m ml.evaluate --backend hashing minilm e5-small
 
 For each embedding backend it measures:
 
@@ -57,14 +57,20 @@ def split_of(incident: str) -> str:
     return "dev" if hashlib.md5(incident.encode()).digest()[0] % 2 == 0 else "test"
 
 
-def candidate_lists(rows: list[dict], sims: np.ndarray) -> list[list[Candidate]]:
+def candidate_lists(
+    rows: list[dict], sims: np.ndarray, categories: list[str] | None = None
+) -> list[list[Candidate]]:
+    """categories: predicted category per row (out-of-fold), or None for no guard."""
     out = []
     for i, r in enumerate(rows):
         cands = []
         for j in range(i):
             e = rows[j]
             if e["building"] == r["building"] and r["ts"] - e["ts"] <= WINDOW:
-                cands.append(Candidate(j, float(sims[i, j]), e["location"] == r["location"]))
+                same_cat = categories is None or categories[i] == categories[j]
+                cands.append(
+                    Candidate(j, float(sims[i, j]), e["location"] == r["location"], same_cat)
+                )
         out.append(cands)
     return out
 
@@ -109,10 +115,26 @@ def dedup_scores(rows, cands, t: DupThresholds, subset: set[str]) -> dict:
     }
 
 
-def tune(rows, cands) -> tuple[DupThresholds, dict]:
+def similarity_floor(rows, sims: np.ndarray) -> float:
+    """Median similarity between dev reports of *different* problem
+    types. Thresholds may not go below it, so a merge always needs text that
+    looks more alike than half of all unrelated reports. Without this floor the
+    tuner learns "same room + same category = duplicate" and ignores the text,
+    which only works because the synthetic data is tidy."""
+    dev = [i for i, r in enumerate(rows) if split_of(r["incident"]) == "dev"]
+    vals = [
+        sims[i, j]
+        for a, i in enumerate(dev)
+        for j in dev[a + 1 :]
+        if rows[i]["issue"] != rows[j]["issue"]
+    ]
+    return float(np.percentile(vals, 50))
+
+
+def tune(rows, cands, floor: float = 0.0) -> tuple[DupThresholds, dict]:
     best, best_key = None, (-1.0, -1.0)
-    grid_loc = np.arange(0.20, 0.96, 0.025)
-    grid_bld = np.arange(0.60, 1.001, 0.025)
+    grid_loc = [t for t in np.arange(0.20, 0.96, 0.025) if t >= floor]
+    grid_bld = [t for t in np.arange(0.60, 1.001, 0.025) if t >= floor]
     for tl in grid_loc:
         for tb in grid_bld:
             t = DupThresholds(round(float(tl), 3), round(float(tb), 3))
@@ -138,7 +160,7 @@ def classify_cv(x, rows, groups_key: str) -> dict:
         lang: round(float(accuracy_score(cats[langs == lang], pred_c[langs == lang])), 3)
         for lang in ("en", "bn")
     }
-    return {
+    return list(pred_c), {
         "category_accuracy": round(float(accuracy_score(cats, pred_c)), 3),
         "category_macro_f1": round(float(f1_score(cats, pred_c, average="macro")), 3),
         "category_accuracy_by_language": by_lang,
@@ -165,9 +187,19 @@ def evaluate_backend(backend: str, rows: list[dict], model_dir: str) -> dict:
     t0 = time.perf_counter()
     x = embedder.encode([report_text(r["title"], r["description"]) for r in rows])
     embed_ms = (time.perf_counter() - t0) * 1000 / len(rows)
-    cands = candidate_lists(rows, x @ x.T)
-    thresholds, dev = tune(rows, cands)
+    oof_categories, by_incident = classify_cv(x, rows, "incident")
+    _, by_issue = classify_cv(x, rows, "issue")
+
+    # Live rule: only merge reports whose predicted categories agree.
+    sims = x @ x.T
+    floor = similarity_floor(rows, sims)
+    cands = candidate_lists(rows, sims, oof_categories)
+    thresholds, dev = tune(rows, cands, floor)
     test = dedup_scores(rows, cands, thresholds, {"test"})
+    # Ablation: the same rule without the category guard.
+    raw = candidate_lists(rows, sims)
+    raw_t, _ = tune(rows, raw, floor)
+    no_guard = dedup_scores(rows, raw, raw_t, {"test"})
 
     final = TriageClassifier(embedder.name).fit(
         x, [r["category"] for r in rows], [r["urgency"] for r in rows]
@@ -181,13 +213,15 @@ def evaluate_backend(backend: str, rows: list[dict], model_dir: str) -> dict:
             "thresholds": {
                 "same_location": thresholds.same_location,
                 "same_building": thresholds.same_building,
+                "floor": round(floor, 3),
             },
             "dev": dev,
             "test": test,
+            "test_without_category_guard": no_guard,
         },
         "classification": {
-            "split_by_incident": classify_cv(x, rows, "incident"),
-            "split_by_issue_type": classify_cv(x, rows, "issue"),
+            "split_by_incident": by_incident,
+            "split_by_issue_type": by_issue,
         },
         "clustering": clustering_scores(x, rows),
     }
@@ -195,7 +229,7 @@ def evaluate_backend(backend: str, rows: list[dict], model_dir: str) -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--backend", nargs="+", default=["hashing", "sentence-transformers"])
+    ap.add_argument("--backend", nargs="+", default=["hashing", "minilm", "e5-small"])
     ap.add_argument("--model-dir", default="models")
     args = ap.parse_args()
     rows = load()

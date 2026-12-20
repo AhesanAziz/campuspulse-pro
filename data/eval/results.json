@@ -1,0 +1,226 @@
+{
+  "generated_at": "2026-12-20T07:42:03+00:00",
+  "dataset": {
+    "synthetic": true,
+    "note": "Synthetic reports generated from a hand-written phrase bank; scores are an optimistic upper bound for real data.",
+    "reports": 235,
+    "incidents": 90,
+    "languages": {
+      "en": 133,
+      "bn": 102
+    },
+    "dev_incidents": 42
+  },
+  "backends": {
+    "hashing": {
+      "embedder": "hashing-char-ngrams-v1",
+      "embed_ms_per_report": 0.17,
+      "duplicate_detection": {
+        "thresholds": {
+          "same_location": 0.2,
+          "same_building": 0.6,
+          "floor": 0.105
+        },
+        "dev": {
+          "precision": 0.667,
+          "recall": 0.466,
+          "f1": 0.548,
+          "true_positives": 34,
+          "false_positives": 17,
+          "gold_duplicates": 73,
+          "cross_lingual_recall": 0.0,
+          "cross_lingual_gold": 25
+        },
+        "test": {
+          "precision": 0.704,
+          "recall": 0.528,
+          "f1": 0.603,
+          "true_positives": 38,
+          "false_positives": 16,
+          "gold_duplicates": 72,
+          "cross_lingual_recall": 0.04,
+          "cross_lingual_gold": 25
+        },
+        "test_without_category_guard": {
+          "precision": 0.519,
+          "recall": 0.556,
+          "f1": 0.537,
+          "true_positives": 40,
+          "false_positives": 37,
+          "gold_duplicates": 72,
+          "cross_lingual_recall": 0.04,
+          "cross_lingual_gold": 25
+        }
+      },
+      "classification": {
+        "split_by_incident": {
+          "category_accuracy": 0.872,
+          "category_macro_f1": 0.845,
+          "category_accuracy_by_language": {
+            "en": 0.85,
+            "bn": 0.902
+          },
+          "urgency_accuracy": 0.894,
+          "urgency_macro_f1": 0.889
+        },
+        "split_by_issue_type": {
+          "category_accuracy": 0.136,
+          "category_macro_f1": 0.124,
+          "category_accuracy_by_language": {
+            "en": 0.188,
+            "bn": 0.069
+          },
+          "urgency_accuracy": 0.149,
+          "urgency_macro_f1": 0.14
+        }
+      },
+      "clustering": {
+        "clusters_found": 46,
+        "gold_issue_types": 24,
+        "noise_fraction": 0.162,
+        "adjusted_rand_index": 0.224,
+        "nmi": 0.729
+      }
+    },
+    "minilm": {
+      "embedder": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+      "embed_ms_per_report": 4.38,
+      "duplicate_detection": {
+        "thresholds": {
+          "same_location": 0.3,
+          "same_building": 0.6,
+          "floor": 0.28
+        },
+        "dev": {
+          "precision": 0.692,
+          "recall": 0.616,
+          "f1": 0.652,
+          "true_positives": 45,
+          "false_positives": 20,
+          "gold_duplicates": 73,
+          "cross_lingual_recall": 0.4,
+          "cross_lingual_gold": 25
+        },
+        "test": {
+          "precision": 0.71,
+          "recall": 0.681,
+          "f1": 0.695,
+          "true_positives": 49,
+          "false_positives": 20,
+          "gold_duplicates": 72,
+          "cross_lingual_recall": 0.4,
+          "cross_lingual_gold": 25
+        },
+        "test_without_category_guard": {
+          "precision": 0.625,
+          "recall": 0.694,
+          "f1": 0.658,
+          "true_positives": 50,
+          "false_positives": 30,
+          "gold_duplicates": 72,
+          "cross_lingual_recall": 0.36,
+          "cross_lingual_gold": 25
+        }
+      },
+      "classification": {
+        "split_by_incident": {
+          "category_accuracy": 0.851,
+          "category_macro_f1": 0.836,
+          "category_accuracy_by_language": {
+            "en": 0.947,
+            "bn": 0.725
+          },
+          "urgency_accuracy": 0.8,
+          "urgency_macro_f1": 0.797
+        },
+        "split_by_issue_type": {
+          "category_accuracy": 0.383,
+          "category_macro_f1": 0.357,
+          "category_accuracy_by_language": {
+            "en": 0.504,
+            "bn": 0.225
+          },
+          "urgency_accuracy": 0.217,
+          "urgency_macro_f1": 0.204
+        }
+      },
+      "clustering": {
+        "clusters_found": 42,
+        "gold_issue_types": 24,
+        "noise_fraction": 0.166,
+        "adjusted_rand_index": 0.172,
+        "nmi": 0.662
+      }
+    },
+    "e5-small": {
+      "embedder": "intfloat/multilingual-e5-small",
+      "embed_ms_per_report": 4.1,
+      "duplicate_detection": {
+        "thresholds": {
+          "same_location": 0.85,
+          "same_building": 0.925,
+          "floor": 0.836
+        },
+        "dev": {
+          "precision": 0.783,
+          "recall": 0.74,
+          "f1": 0.761,
+          "true_positives": 54,
+          "false_positives": 15,
+          "gold_duplicates": 73,
+          "cross_lingual_recall": 0.64,
+          "cross_lingual_gold": 25
+        },
+        "test": {
+          "precision": 0.797,
+          "recall": 0.764,
+          "f1": 0.78,
+          "true_positives": 55,
+          "false_positives": 14,
+          "gold_duplicates": 72,
+          "cross_lingual_recall": 0.44,
+          "cross_lingual_gold": 25
+        },
+        "test_without_category_guard": {
+          "precision": 0.622,
+          "recall": 0.778,
+          "f1": 0.691,
+          "true_positives": 56,
+          "false_positives": 34,
+          "gold_duplicates": 72,
+          "cross_lingual_recall": 0.6,
+          "cross_lingual_gold": 25
+        }
+      },
+      "classification": {
+        "split_by_incident": {
+          "category_accuracy": 0.911,
+          "category_macro_f1": 0.889,
+          "category_accuracy_by_language": {
+            "en": 0.91,
+            "bn": 0.912
+          },
+          "urgency_accuracy": 0.817,
+          "urgency_macro_f1": 0.812
+        },
+        "split_by_issue_type": {
+          "category_accuracy": 0.477,
+          "category_macro_f1": 0.399,
+          "category_accuracy_by_language": {
+            "en": 0.459,
+            "bn": 0.5
+          },
+          "urgency_accuracy": 0.26,
+          "urgency_macro_f1": 0.238
+        }
+      },
+      "clustering": {
+        "clusters_found": 47,
+        "gold_issue_types": 24,
+        "noise_fraction": 0.128,
+        "adjusted_rand_index": 0.288,
+        "nmi": 0.767
+      }
+    }
+  }
+}

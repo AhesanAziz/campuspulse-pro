@@ -38,7 +38,7 @@
 
   <h2>Duplicate detection (held-out test incidents)</h2>
   <table id="dedup"></table>
-  <p class="note">A report counts as a correct duplicate only if it is linked to an earlier report of the same incident. Thresholds are tuned on the dev half of incidents and scored on the test half. Cross-lingual recall covers duplicates written in a different language from every earlier report of that incident.</p>
+  <p class="note">A report counts as a correct duplicate only if it is linked to an earlier report of the same incident. Thresholds are tuned on the dev half of incidents and scored on the test half. Cross-lingual recall covers duplicates written in a different language from every earlier report of that incident. Reports only merge when their predicted categories agree (the "category guard"), and thresholds may not fall below the median similarity of unrelated reports, so text always matters.</p>
 
   <h2>Classification (grouped 5-fold cross-validation)</h2>
   <table id="clf"></table>
@@ -74,11 +74,11 @@ fetch("/api/v1/eval/results").then(r => r.ok ? r.json() : Promise.reject(r.statu
 
   const B = Object.entries(res.backends);
   table(document.getElementById("dedup"),
-    ["Embedding model", "Precision", "Recall", "F1", "Cross-lingual recall", "Thresholds (room / building)"],
-    B.map(([k, b]) => { const t = b.duplicate_detection.test, th = b.duplicate_detection.thresholds;
-      return { raw: [null, t.precision, t.recall, t.f1, t.cross_lingual_recall],
-        cells: [b.embedder, pct(t.precision), pct(t.recall), pct(t.f1), pct(t.cross_lingual_recall), `${th.same_location} / ${th.same_building}`] }; }),
-    [1, 2, 3, 4]);
+    ["Embedding model", "Precision", "Recall", "F1", "Cross-lingual recall", "F1 without category guard", "Thresholds (room / building)"],
+    B.map(([k, b]) => { const dd = b.duplicate_detection, t = dd.test, th = dd.thresholds, ng = dd.test_without_category_guard;
+      return { raw: [null, t.precision, t.recall, t.f1, t.cross_lingual_recall, ng ? ng.f1 : null],
+        cells: [b.embedder, pct(t.precision), pct(t.recall), pct(t.f1), pct(t.cross_lingual_recall), ng ? pct(ng.f1) : "–", `${th.same_location} / ${th.same_building}`] }; }),
+    [1, 2, 3, 4, 5]);
 
   const rows = [];
   for (const [k, b] of B) for (const [split, label] of [["split_by_incident", "seen problem types"], ["split_by_issue_type", "unseen problem types"]]) {
