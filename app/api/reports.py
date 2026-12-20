@@ -5,9 +5,24 @@ from sqlalchemy.orm import selectinload
 from app.api.deps import ROLE_RANK, CurrentPrincipal, StaffPrincipal, SupervisorPrincipal, TenantDB
 from app.core.security import Principal
 from app.models import Location, Report, ReportStatus, Role, Urgency, User
-from app.schemas import AssignRequest, ReportCreate, ReportDetail, ReportOut, StatusUpdate
-from app.services import jobs
-from app.services.reports import TransitionError, apply_status, log_event
+from app.schemas import (
+    AssignRequest,
+    ReportCreate,
+    ReportDetail,
+    ReportOut,
+    SimilarReport,
+    StatusUpdate,
+)
+from app.services import events, jobs
+from app.services.reports import (
+    TransitionError,
+    apply_status,
+    log_event,
+    mark_duplicate,
+    unmark_duplicate,
+)
+from app.services.sla import assign_deadline
+from app.services.triage import similar_reports
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
@@ -38,9 +53,12 @@ async def create_report(body: ReportCreate, principal: CurrentPrincipal, db: Ten
     )
     db.add(report)
     await db.flush()
+    await assign_deadline(db, report)
     log_event(db, report, "created", principal.user_id, to_status=report.status)
     await db.flush()
+    await db.commit()  # make it visible to the worker before enqueueing
     await jobs.enqueue("process_report", principal.tenant_id, report.id)
+    await events.publish(principal.tenant_id, "report.created", events.report_payload(report))
     return report
 
 
@@ -79,21 +97,26 @@ async def update_status(
     report_id: int, body: StatusUpdate, principal: StaffPrincipal, db: TenantDB
 ):
     report = await _get_visible(db, principal, report_id)
-    if body.status == ReportStatus.duplicate:
-        if body.duplicate_of_id is None or body.duplicate_of_id == report.id:
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_CONTENT, "duplicate_of_id must name another report"
-            )
-        if await db.get(Report, body.duplicate_of_id) is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Original report not found")
-        report.duplicate_of_id = body.duplicate_of_id
-    elif report.status == ReportStatus.duplicate:
-        report.duplicate_of_id = None
     try:
-        apply_status(db, report, body.status, principal.user_id, body.note)
+        if body.status == ReportStatus.duplicate:
+            if body.duplicate_of_id is None or body.duplicate_of_id == report.id:
+                raise HTTPException(
+                    status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    "duplicate_of_id must name another report",
+                )
+            original = await db.get(Report, body.duplicate_of_id)
+            if original is None:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, "Original report not found")
+            await mark_duplicate(db, report, original, principal.user_id, body.note)
+        else:
+            was_duplicate = report.status == ReportStatus.duplicate
+            apply_status(db, report, body.status, principal.user_id, body.note)
+            if was_duplicate:
+                await unmark_duplicate(db, report, principal.user_id)
     except TransitionError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     await db.flush()
+    await events.publish(principal.tenant_id, "report.updated", events.report_payload(report))
     return report
 
 
@@ -107,4 +130,23 @@ async def assign(report_id: int, body: AssignRequest, principal: SupervisorPrinc
     report.assignee_id = body.assignee_id
     log_event(db, report, "assigned", principal.user_id, note=f"assignee={body.assignee_id}")
     await db.flush()
+    await events.publish(principal.tenant_id, "report.updated", events.report_payload(report))
     return report
+
+
+@router.get("/{report_id}/similar", response_model=list[SimilarReport])
+async def similar(report_id: int, principal: StaffPrincipal, db: TenantDB):
+    """Nearest reports in the same building (vector search), for manual merging."""
+    report = await _get_visible(db, principal, report_id)
+    if report.embedding is None:
+        return []
+    location = await db.get(Location, report.location_id)
+    rows = await similar_reports(db, report, location.building_id, limit=5)
+    return [
+        SimilarReport(
+            report=ReportOut.model_validate(other),
+            similarity=round(1.0 - float(dist), 4),
+            same_location=loc_id == report.location_id,
+        )
+        for other, loc_id, dist in rows
+    ]

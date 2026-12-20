@@ -7,8 +7,9 @@ from sqlalchemy.orm import selectinload
 from app.core.db import system_session, tenant_session
 from app.models import Location, Report, Tenant
 from app.schemas import AnonymousReportCreate, PublicLocation, ReportOut
-from app.services import jobs
+from app.services import events, jobs
 from app.services.reports import log_event
+from app.services.sla import assign_deadline
 
 router = APIRouter(prefix="/public", tags=["public"])
 
@@ -46,6 +47,10 @@ async def report_from_qr(qr_token: str, body: AnonymousReportCreate) -> Report:
         report = Report(tenant_id=tenant.id, location_id=location.id, **body.model_dump())
         db.add(report)
         await db.flush()
+        await assign_deadline(db, report)
         log_event(db, report, "created", None, to_status=report.status, note="via QR")
+        await db.flush()
+        payload = events.report_payload(report)
     await jobs.enqueue("process_report", tenant.id, report.id)
+    await events.publish(tenant.id, "report.created", payload)
     return report

@@ -131,10 +131,46 @@ class ReportOut(ORM):
     urgency: Urgency
     status: ReportStatus
     duplicate_of_id: int | None
+    duplicate_count: int
+    predicted_category: str | None
+    predicted_urgency: str | None
+    ml_confidence: float | None
+    duplicate_score: float | None
+    triaged_at: datetime | None
     sla_due_at: datetime | None
+    escalation_level: int
+    escalated_at: datetime | None
     resolved_at: datetime | None
     created_at: datetime
 
 
 class ReportDetail(ReportOut):
     events: list[ReportEventOut]
+
+
+class SimilarReport(BaseModel):
+    report: ReportOut
+    similarity: float
+    same_location: bool
+
+
+class ClusterOut(BaseModel):
+    label: int
+    size: int
+    top_category: str | None
+    sample_titles: list[str]
+    report_ids: list[int]
+    buildings: list[str]
+
+
+class SlaPolicyIn(BaseModel):
+    urgency: Urgency
+    category: str | None = Field(default=None, max_length=64)
+    resolve_minutes: int = Field(ge=1, le=60 * 24 * 90)
+
+
+class SlaPolicyOut(ORM):
+    id: int
+    urgency: Urgency
+    category: str | None
+    resolve_minutes: int
