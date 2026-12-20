@@ -13,7 +13,7 @@ RUN pip install ".[ml]"
 
 # Bake the multilingual embedding model into the image (no download at runtime).
 RUN python -c "from sentence_transformers import SentenceTransformer as S; \
-S('sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2')"
+S('intfloat/multilingual-e5-small')"
 
 COPY alembic.ini ./
 COPY migrations ./migrations

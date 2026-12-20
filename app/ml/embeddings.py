@@ -1,13 +1,15 @@
 """Text embeddings behind one small interface.
 
-Two backends, picked with the EMBEDDING_BACKEND setting:
+Backends, picked with the EMBEDDING_BACKEND setting (all 384-dimensional):
 
-* ``sentence-transformers`` (production): paraphrase-multilingual-MiniLM-L12-v2,
-  384 dimensions, trained on 50+ languages including Bangla, so an English
-  and a Bangla report about the same leak land close together.
+* ``e5-small`` (production default): intfloat/multilingual-e5-small, trained
+  on 100 languages including Bangla, so an English and a Bangla report about
+  the same leak land close together. Chosen because it scored best on every
+  metric in ``python -m ml.evaluate``.
+* ``minilm``: paraphrase-multilingual-MiniLM-L12-v2, the runner-up.
 * ``hashing`` (tests, CI, offline fallback): hashed character n-grams. No
   download, deterministic, but it only matches text that shares characters,
-  so it cannot match English to Bangla. The evaluation reports both.
+  so it cannot match English to Bangla.
 """
 
 import hashlib
@@ -20,7 +22,11 @@ import numpy as np
 from app.core.config import get_settings
 
 DIM = 384
-ST_MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+# backend -> (Hugging Face model, text prefix the model was trained with)
+ST_MODELS = {
+    "e5-small": ("intfloat/multilingual-e5-small", "query: "),
+    "minilm": ("sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2", ""),
+}
 
 
 class Embedder(Protocol):
@@ -62,13 +68,15 @@ class HashingEmbedder:
 
 
 class SentenceTransformerEmbedder:
-    def __init__(self, model_name: str = ST_MODEL):
+    def __init__(self, model_name: str, prefix: str = ""):
         from sentence_transformers import SentenceTransformer  # heavy import, lazy
 
         self.name = model_name
+        self.prefix = prefix
         self._model = SentenceTransformer(model_name, device="cpu")
 
     def encode(self, texts: list[str]) -> np.ndarray:
+        texts = [self.prefix + t for t in texts]
         vectors = self._model.encode(texts, batch_size=32, convert_to_numpy=True)
         return _normalise(np.asarray(vectors))
 
@@ -76,8 +84,8 @@ class SentenceTransformerEmbedder:
 def make_embedder(backend: str) -> Embedder:
     if backend == "hashing":
         return HashingEmbedder()
-    if backend == "sentence-transformers":
-        return SentenceTransformerEmbedder()
+    if backend in ST_MODELS:
+        return SentenceTransformerEmbedder(*ST_MODELS[backend])
     raise ValueError(f"Unknown embedding backend {backend!r}")
 
 
